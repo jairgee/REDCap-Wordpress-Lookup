@@ -72,3 +72,7 @@ For example, if the tagged field is `program`, add a companion field named `prog
 - `ndc3.php` contains the module and picklist implementation.
 - `classes/ActionTagHelper.php` parses REDCap field annotations and finds `@WP` tags.
 - `config.json` defines the module metadata and project settings.
+
+## License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
