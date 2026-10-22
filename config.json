@@ -1,0 +1,25 @@
+{
+    "name": "ndc3",
+    "namespace": "QHA\\ndc3",
+    "description": "North Dakota Community Clinical Collaborative",
+    "framework-version": 17,
+    "authors": [
+        {
+            "name": "Jonathan Gardner",
+            "email": "jgardner@mountainpacific.org",
+            "institution": "Mountain Pacific"
+        },
+        {
+            "name": "Nathan Brintnell",
+            "email": "nbrintnell@mountainpacific.org",
+            "institution":"Mountain Pacific"
+        }
+    ],
+    "project-settings" : [
+		{
+			"key" : "wordpress-url",
+			"name" : "Wordpress base URL for entity lookups",
+			"type" : "text"
+		}
+	]
+}
