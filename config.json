@@ -1,7 +1,7 @@
 {
     "name": "ndc3",
     "namespace": "QHA\\ndc3",
-    "description": "North Dakota Community Clinical Collaborative",
+    "description": "North Dakota Community Clinical Collaborative. Provides WordPress-backed picklists with the @WP action tag.",
     "framework-version": 17,
     "authors": [
         {
@@ -18,8 +18,14 @@
     "project-settings" : [
 		{
 			"key" : "wordpress-url",
-			"name" : "Wordpress base URL for entity lookups",
+			"name" : "WordPress base URL for entity lookups",
 			"type" : "text"
 		}
-	]
+	],
+    "action-tags": [
+        {
+            "tag": "@WP",
+            "description": "Replaces a text field with a searchable picklist populated from a WordPress REST API endpoint."
+        }
+    ]
 }

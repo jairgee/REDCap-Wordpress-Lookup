@@ -240,7 +240,7 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
             }
         }
     
-        $base_url = $this->getProjectSetting('wordpress-base-url') ?: 'http://wordpress';
+        $base_url = $this->getProjectSetting('wordpress-url') ?: 'http://wordpress';
         $base_url = rtrim($base_url, '/');
     
         $wp_url = $base_url . '/wp-json/wp/v2/' . $params['entity'] . '?_fields=' . $params['value'] . ',' . $params['label'] . '&per_page=100';
