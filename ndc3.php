@@ -31,11 +31,6 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
         $this->pageTop();
     }
 
-    function redcap_every_page_top() {
-	
-        $this->initializeJavascriptModuleObject();
-    }
-
     function redcap_survey_page_top($project_id, $record, $instrument, $event_id, $group_id, $survey_hash, $response_id, $repeat_instance) {
         $this->initHook($record, $instrument, $event_id, $repeat_instance, true);
         $this->pageTop();
@@ -67,48 +62,79 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
             foreach ($tagData as $field => $param_array) {
                 if ($tag=="@WP") {
                     $this->taggedFields[$tag][$field] = json_decode($param_array[0],true);
-                    $options = $this->getWPOptions($this->taggedFields[$tag][$field]);
-                    //$this->taggedFields[$tag][$field]['options'] = $this->getCachedOptionsArray($this->taggedFields[$tag][$field]);
-                    $this->taggedFields[$tag][$field]['wp'] = $options;
-                    $this->taggedFields[$tag][$field]['wp_data'] = [];
-
-                    foreach ($options as $row) {
-                        // Flatten all nested fields
-                        $flat = $this->flattenArray($row);
-
-                        $this->taggedFields[$tag][$field]['wp_data'][] = $flat;
-                    }
-
-                    $optionsArray = [];
-
-                    $valueKey = $this->taggedFields[$tag][$field]['value'];
-                    $labelKey = $this->taggedFields[$tag][$field]['label'];
-
-                    foreach ($this->taggedFields[$tag][$field]['wp_data'] as $row) {
-                        $value = $this->resolveField($row, $valueKey);
-                        $label = $this->resolveField($row, $labelKey);
-
-                        if ($value !== null && $label !== null) {
-                            $optionsArray[] = [
-                                'id' => $value,
-                                'text' => $label
-                            ];
-                        }
-                    }
-                    
-                    usort($optionsArray, function ($a, $b) {
-                        return strnatcasecmp($a['text'], $b['text']);
-                    });
-
-                    error_log("VALUE KEY: " . $this->taggedFields[$tag][$field]['value']);
-                    error_log("LABEL KEY: " . $this->taggedFields[$tag][$field]['label']);
-
-                    $this->taggedFields[$tag][$field]['options'] = $optionsArray;
-                    error_log("OPTIONS FINAL: " . print_r($optionsArray, true));
+                    $params = $this->taggedFields[$tag][$field];
+                    $options = $this->hasValuePlaceholders($params)
+                        ? []
+                        : $this->getPicklistOptions($params);
+                    $this->taggedFields[$tag][$field]['options'] = $options;
                     $this->jsonFields = $this->taggedFields[$tag];
                 }
             }
         }
+    }
+
+    public function redcap_module_ajax($action, $payload, $project_id, $record, $instrument, $event_id, $repeat_instance, $survey_hash, $response_id, $survey_queue_hash, $page, $page_full, $user_id, $group_id) {
+        if ($action !== 'get-options' || !isset($payload['field']) || !is_string($payload['field'])) {
+            return [];
+        }
+
+        $taggedFields = ActionTagHelper::getActionTags($this->Tags, null, $instrument);
+        $tagParams = $taggedFields['@WP'][$payload['field']][0] ?? null;
+        $params = is_string($tagParams) ? json_decode($tagParams, true) : null;
+
+        if (!is_array($params)) {
+            return [];
+        }
+
+        $values = [];
+        if (isset($payload['values']) && is_array($payload['values'])) {
+            foreach ($payload['values'] as $name => $value) {
+                if (
+                    is_string($name) &&
+                    (is_string($value) || is_numeric($value) || is_bool($value))
+                ) {
+                    $values[$name] = (string) $value;
+                }
+            }
+        }
+
+        return $this->getPicklistOptions($params, true, $values);
+    }
+
+    protected function getPicklistOptions(array $params, bool $ignoreCache = false, array $values = []): array {
+        $options = [];
+        foreach ($this->getWPOptions($params, $ignoreCache, $values) as $row) {
+            $flatRow = $this->flattenArray($row);
+            $value = $this->resolveField($flatRow, $params['value'] ?? '');
+            $label = $this->resolveField($flatRow, $params['label'] ?? '');
+
+            if ($value !== null && $label !== null) {
+                $options[] = [
+                    'id' => $value,
+                    'text' => $label,
+                ];
+            }
+        }
+
+        usort($options, function ($a, $b) {
+            return strnatcasecmp($a['text'], $b['text']);
+        });
+
+        return $options;
+    }
+
+    private function hasValuePlaceholders(array $params): bool {
+        foreach (['endpoint', 'parameters'] as $key) {
+            if (
+                isset($params[$key]) &&
+                is_string($params[$key]) &&
+                preg_match('/\{[a-zA-Z0-9_-]+\}|\[[a-zA-Z0-9_-]+\]/', $params[$key])
+            ) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -159,17 +185,113 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
             return;
         }
 
+        $this->initializeJavascriptModuleObject();
+        $jsmoName = $this->getJavascriptModuleObjectName();
+
         ?>
 
         <script type='text/javascript'>
             $(document).ready(function() {
                 var taggedFields = <?php print json_encode($this->jsonFields); ?>;
-		Object.keys(taggedFields).forEach(fieldName => {
-                    createSelectBox(fieldName, taggedFields[fieldName]['options']);
+                var module = <?=$jsmoName?>;
+                var fieldNames = Object.keys(taggedFields);
+                var requestVersions = {};
+
+                fieldNames.forEach(fieldName => {
+                    createSelectBox(fieldName, taggedFields[fieldName]['options'], refreshOtherFields);
                 });
+
+                fieldNames.forEach(fieldName => {
+                    if (hasValuePlaceholders(taggedFields[fieldName])) {
+                        refreshField(fieldName, getFormValues());
+                    }
+                });
+
+                function hasValuePlaceholders(params) {
+                    return ['endpoint', 'parameters'].some(function(key) {
+                        return typeof params[key] === 'string' &&
+                            /\{[a-zA-Z0-9_-]+\}|\[[a-zA-Z0-9_-]+\]/.test(params[key]);
+                    });
+                }
+
+                function getFormValues() {
+                    var values = {};
+                    $('input[name], select[name], textarea[name]').each(function() {
+                        if (!this.name || this.disabled) return;
+                        if ((this.type === 'checkbox' || this.type === 'radio') && !this.checked) return;
+
+                        var value = $(this).val();
+                        if (Array.isArray(value)) value = value.join(',');
+                        if (value !== undefined && value !== null) {
+                            values[this.name] = String(value);
+                        }
+                    });
+                    return values;
+                }
+
+                function refreshOtherFields(changedField) {
+                    var values = getFormValues();
+                    fieldNames.forEach(function(fieldName) {
+                        if (fieldName !== changedField) {
+                            refreshField(fieldName, values);
+                        }
+                    });
+                }
+
+                function refreshField(fieldName, values) {
+                    var requestVersion = (requestVersions[fieldName] || 0) + 1;
+                    requestVersions[fieldName] = requestVersion;
+
+                    module.ajax('get-options', {
+                        field: fieldName,
+                        values: values
+                    }).then(function(options) {
+                        if (requestVersions[fieldName] !== requestVersion || !Array.isArray(options)) {
+                            return;
+                        }
+                        updateOptions(fieldName, options);
+                    }).catch(function(error) {
+                        console.error('Unable to refresh WordPress options for ' + fieldName, error);
+                    });
+                }
+
+                function updateOptions(fieldName, options) {
+                    var $select = $('input[name="' + fieldName + '"]').next('select');
+                    var $input = $('input[name="' + fieldName + '"]');
+                    var $inputId = $('input[name="' + fieldName + '_id"]');
+                    var currentValue = String($inputId.val() || '');
+                    var selectedOption = options.find(function(option) {
+                        return String(option.id) === currentValue;
+                    });
+
+                    $select.empty().append(new Option('', ''));
+                    options.forEach(function(option) {
+                        $select.append(new Option(String(option.text), String(option.id)));
+                    });
+
+                    if (selectedOption) {
+                        $select.val(String(selectedOption.id));
+                        $input.val(selectedOption.text);
+                        $inputId.val(selectedOption.id);
+                    } else {
+                        $select.val('');
+                        if (currentValue !== '') {
+                            $input.val('');
+                            $inputId.val('');
+                        }
+                    }
+
+                    $select.trigger('change.select2');
+
+                    if (currentValue !== '' && !selectedOption) {
+                        $input.trigger('change');
+                        $inputId.trigger('change');
+                        refreshOtherFields(fieldName);
+                    }
+                }
             });
 
-        function createSelectBox(fieldname, options) {
+        function createSelectBox(fieldname, options, onChange) {
             const inputBox = $('input[name=' + fieldname + ']');
             inputBox.hide();
 
@@ -215,6 +337,7 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
 
                 inputBox.trigger('change');
                 inputBoxId.trigger('change');
+                onChange(fieldname);
             });
         }
 
@@ -222,11 +345,11 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
         <?php
     }
 
-    protected function getWPOptions($params) {
+    protected function getWPOptions(array $params, bool $ignoreCache = false, array $values = []): array {
 
         $cacheKey = 'wp_cache_' . md5(json_encode($params));
 
-        $cached = $this->getProjectSetting($cacheKey);
+        $cached = $ignoreCache ? null : $this->getProjectSetting($cacheKey);
 
         if (!empty($cached)) {
             $cached = json_decode($cached, true);
@@ -246,6 +369,11 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
         $base_url = rtrim($base_url, '/');
 
         if (isset($params['endpoint'])) {
+            if (!is_string($params['endpoint'])) {
+                error_log('NDC3 WordPress lookup error: endpoint must be a path on the configured WordPress site.');
+                return [];
+            }
+
             $endpoint = trim($params['endpoint']);
             $endpoint_parts = parse_url($endpoint);
 
@@ -276,6 +404,19 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
                 $wp_url .= (str_contains($wp_url, '?') ? '&' : '?') . $query_parameters;
             }
         }
+
+        $wp_url = preg_replace_callback(
+            '/\{([a-zA-Z0-9_-]+)\}|\[([a-zA-Z0-9_-]+)\]/',
+            function ($matches) use ($values) {
+                $fieldName = $matches[1] !== '' ? $matches[1] : $matches[2];
+                if (!array_key_exists($fieldName, $values)) {
+                    return $matches[1] !== '' ? '' : $matches[0];
+                }
+
+                return rawurlencode($values[$fieldName]);
+            },
+            $wp_url
+        );
 
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_URL, $wp_url);
@@ -309,13 +450,15 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
         }
 
         // Save to cache
-        $this->setProjectSetting(
-            $cacheKey,
-            json_encode([
-                'cached_at' => time(),
-                'data' => $data
-            ])
-        );
+        if (!$ignoreCache) {
+            $this->setProjectSetting(
+                $cacheKey,
+                json_encode([
+                    'cached_at' => time(),
+                    'data' => $data
+                ])
+            );
+        }
 
         return $data;
     }

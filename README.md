@@ -43,13 +43,21 @@ To use a custom WordPress REST route, specify its path with `endpoint` instead. 
 
 The endpoint should return a JSON array of objects. Unlike the standard `entity` form, the custom endpoint form does not add `_fields` or `per_page` automatically; provide endpoint-specific query arguments with `parameters` or include them in the endpoint URL.
 
+When a form has multiple `@WP` fields, changing one refreshes every other tagged field directly from its endpoint, bypassing the cache. Use REDCap piping syntax, `[field_name]`, in an endpoint or its `parameters` to pass current form values to a cascading endpoint. The value is URL-encoded before being sent:
+
+```text
+@WP={"endpoint":"/wp-json/custom/v1/locations","value":"id","label":"name","parameters":"&program_id=[program_id]"}
+```
+
+In this example, the endpoint receives the current value of the `program_id` field. The initial page load also refreshes fields with piped values using the form's current values. The previous `{field_name}` placeholder syntax remains supported.
+
 | Property | Required | Meaning |
 | --- | --- | --- |
 | `entity` | Required unless `endpoint` is set | Resource path after `/wp-json/wp/v2/`, such as `posts`, `categories`, or a custom post type's REST base. |
 | `endpoint` | Required unless `entity` is set | Path to a WordPress REST endpoint on the configured site, such as `/wp-json/custom/v1/programs`. Absolute URLs are not accepted. |
 | `value` | Yes | Response property used as the saved identifier. Nested properties may use dot notation. |
 | `label` | Yes | Response property displayed to the user. Nested properties may use dot notation. |
-| `parameters` | No | Additional query-string text appended to the request URL, for example `"parameters":"&status=publish"`. |
+| `parameters` | No | Additional query-string text appended to the request URL, for example `"parameters":"&status=publish"`. `[field_name]` (or the legacy `{field_name}` form) is replaced with the current value of the matching REDCap field. |
 
 The resource must return an array of objects. The module resolves exact property paths first, then allows a property name to match the end of a nested path (for example, `program_id` can match `meta_box.program_id`). Labels are sorted alphabetically, without regard to case.
 
@@ -63,7 +71,7 @@ For example, if the tagged field is `program`, add a companion field named `prog
 
 - The module reads options with a server-side HTTP GET request; it does not create or update WordPress records.
 - The standard `entity` request asks for at most 100 results. The module does not paginate through later pages; custom endpoints control their own result limits.
-- Responses are cached in the REDCap project's External Module settings for 15 minutes. A changed WordPress list may therefore take up to 15 minutes to appear.
+- Initial static responses are cached in the REDCap project's External Module settings for 15 minutes. Refreshes after a tagged-field change, and initial loads for fields using placeholders, bypass the cache.
 - The option list is loaded when the data-entry form or survey containing the tagged field is displayed.
 - The field's label and identifier are saved in REDCap as described above. The module does not validate that an identifier still exists in WordPress after it has been selected.
 - The request does not send WordPress credentials. Do not expose sensitive records or fields through a REST endpoint that is accessible to the REDCap server without authentication.

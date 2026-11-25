@@ -27,5 +27,8 @@
             "tag": "@WP",
             "description": "Replaces a text field with a searchable picklist populated from a WordPress REST API endpoint."
         }
+    ],
+    "no-auth-ajax-actions": [
+        "get-options"
     ]
 }
