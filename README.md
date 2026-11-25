@@ -49,7 +49,7 @@ When a form has multiple `@WP` fields, changing one refreshes every other tagged
 @WP={"endpoint":"/wp-json/custom/v1/locations","value":"id","label":"name","parameters":"&program_id=[program_id]"}
 ```
 
-In this example, the endpoint receives the current value of the `program_id` field. The initial page load also refreshes fields with piped values using the form's current values. The previous `{field_name}` placeholder syntax remains supported.
+In this example, the endpoint receives the current REDCap value of the `program_id` field. The initial page load also refreshes fields with piped values using the form's current values. The legacy `{field_name}` placeholder remains supported; for a tagged field it uses the companion `{field_name}_id` value when present, rather than the label displayed in the tagged field.
 
 | Property | Required | Meaning |
 | --- | --- | --- |
@@ -57,7 +57,7 @@ In this example, the endpoint receives the current value of the `program_id` fie
 | `endpoint` | Required unless `entity` is set | Path to a WordPress REST endpoint on the configured site, such as `/wp-json/custom/v1/programs`. Absolute URLs are not accepted. |
 | `value` | Yes | Response property used as the saved identifier. Nested properties may use dot notation. |
 | `label` | Yes | Response property displayed to the user. Nested properties may use dot notation. |
-| `parameters` | No | Additional query-string text appended to the request URL, for example `"parameters":"&status=publish"`. `[field_name]` (or the legacy `{field_name}` form) is replaced with the current value of the matching REDCap field. |
+| `parameters` | No | Additional query-string text appended to the request URL, for example `"parameters":"&status=publish"`. `[field_name]` is replaced with that REDCap field's current value. The legacy `{field_name}` form uses the companion `{field_name}_id` value for tagged fields when present. |
 
 The resource must return an array of objects. The module resolves exact property paths first, then allows a property name to match the end of a nested path (for example, `program_id` can match `meta_box.program_id`). Labels are sorted alphabetically, without regard to case.
 

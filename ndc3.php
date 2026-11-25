@@ -408,9 +408,20 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
         $wp_url = preg_replace_callback(
             '/\{([a-zA-Z0-9_-]+)\}|\[([a-zA-Z0-9_-]+)\]/',
             function ($matches) use ($values) {
-                $fieldName = $matches[1] !== '' ? $matches[1] : $matches[2];
+                $isIdPlaceholder = $matches[1] !== '';
+                $fieldName = $isIdPlaceholder ? $matches[1] : $matches[2];
+
+                if ($isIdPlaceholder) {
+                    $valueName = $fieldName . '_id';
+                    if (!array_key_exists($valueName, $values)) {
+                        $valueName = $fieldName;
+                    }
+
+                    return rawurlencode($values[$valueName] ?? '');
+                }
+
                 if (!array_key_exists($fieldName, $values)) {
-                    return $matches[1] !== '' ? '' : $matches[0];
+                    return $matches[0];
                 }
 
                 return rawurlencode($values[$fieldName]);
