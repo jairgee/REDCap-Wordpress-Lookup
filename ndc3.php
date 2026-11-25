@@ -234,7 +234,9 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
             // 15 minute TTL
             if (
                 isset($cached['cached_at']) &&
-                (time() - $cached['cached_at']) < (15 * 60)
+                (time() - $cached['cached_at']) < (15 * 60) &&
+                isset($cached['data']) &&
+                is_array($cached['data'])
             ) {
                 return $cached['data'];
             }
@@ -242,20 +244,69 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
     
         $base_url = $this->getProjectSetting('wordpress-url') ?: 'http://wordpress';
         $base_url = rtrim($base_url, '/');
-    
-        $wp_url = $base_url . '/wp-json/wp/v2/' . $params['entity'] . '?_fields=' . $params['value'] . ',' . $params['label'] . '&per_page=100';
-        if (isset($params['parameters'])) { $wp_url = $wp_url . $params['parameters']; }
 
-        error_log("WP URL: " . $wp_url);
+        if (isset($params['endpoint'])) {
+            $endpoint = trim($params['endpoint']);
+            $endpoint_parts = parse_url($endpoint);
+
+            if (
+                $endpoint === '' ||
+                $endpoint_parts === false ||
+                isset($endpoint_parts['scheme']) ||
+                isset($endpoint_parts['host']) ||
+                str_starts_with($endpoint, '//')
+            ) {
+                error_log('NDC3 WordPress lookup error: endpoint must be a path on the configured WordPress site.');
+                return [];
+            }
+
+            $wp_url = $base_url . '/' . ltrim($endpoint, '/');
+        } elseif (isset($params['entity'], $params['value'], $params['label'])) {
+            $wp_url = $base_url . '/wp-json/wp/v2/' . $params['entity']
+                . '?_fields=' . $params['value'] . ',' . $params['label']
+                . '&per_page=100';
+        } else {
+            error_log('NDC3 WordPress lookup error: specify endpoint, or entity, value, and label.');
+            return [];
+        }
+
+        if (isset($params['parameters']) && $params['parameters'] !== '') {
+            $query_parameters = ltrim((string) $params['parameters'], '?&');
+            if ($query_parameters !== '') {
+                $wp_url .= (str_contains($wp_url, '?') ? '&' : '?') . $query_parameters;
+            }
+        }
 
         $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, $wp_url );
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
+        curl_setopt($ch, CURLOPT_URL, $wp_url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         $response = curl_exec($ch);
+        $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curl_error = curl_error($ch);
+        curl_close($ch);
 
-        error_log("WP RAW RESPONSE: " . $response);
+        if ($response === false) {
+            error_log('NDC3 WordPress lookup cURL error: ' . $curl_error);
+            return [];
+        }
+
+        if ($http_code < 200 || $http_code >= 300) {
+            error_log('NDC3 WordPress lookup returned HTTP status ' . $http_code . '.');
+            return [];
+        }
 
         $data = json_decode($response, true);
+        if (json_last_error() !== JSON_ERROR_NONE || !is_array($data)) {
+            error_log('NDC3 WordPress lookup returned invalid JSON: ' . json_last_error_msg());
+            return [];
+        }
+
+        foreach ($data as $row) {
+            if (!is_array($row)) {
+                error_log('NDC3 WordPress lookup must return a JSON array of objects.');
+                return [];
+            }
+        }
 
         // Save to cache
         $this->setProjectSetting(
