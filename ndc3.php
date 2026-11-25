@@ -98,6 +98,13 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
             }
         }
 
+        foreach ($taggedFields['@WP'] ?? [] as $taggedField => $unused) {
+            $idField = $taggedField . '_id';
+            if (!array_key_exists($idField, $values)) {
+                $values[$idField] = '';
+            }
+        }
+
         return $this->getPicklistOptions($params, true, $values);
     }
 
@@ -226,6 +233,17 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
                             values[this.name] = String(value);
                         }
                     });
+
+                    fieldNames.forEach(function(fieldName) {
+                        var $idInput = $('input[name="' + fieldName + '_id"]');
+                        var $select = $('input[name="' + fieldName + '"]').next('select');
+                        var idValue = $idInput.val();
+                        if (idValue === undefined || idValue === null || idValue === '') {
+                            idValue = $select.val();
+                        }
+                        values[fieldName + '_id'] = String(idValue || '');
+                    });
+
                     return values;
                 }
 
