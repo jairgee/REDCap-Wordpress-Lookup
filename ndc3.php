@@ -259,18 +259,45 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
                 function refreshField(fieldName, values) {
                     var requestVersion = (requestVersions[fieldName] || 0) + 1;
                     requestVersions[fieldName] = requestVersion;
+                    setFieldLoading(fieldName);
 
                     module.ajax('get-options', {
                         field: fieldName,
                         values: values
                     }).then(function(options) {
-                        if (requestVersions[fieldName] !== requestVersion || !Array.isArray(options)) {
+                        if (requestVersions[fieldName] !== requestVersion) {
                             return;
+                        }
+                        if (!Array.isArray(options)) {
+                            throw new Error('Invalid options response');
                         }
                         updateOptions(fieldName, options);
                     }).catch(function(error) {
                         console.error('Unable to refresh WordPress options for ' + fieldName, error);
+                        if (requestVersions[fieldName] === requestVersion) {
+                            restoreFieldAfterLoadFailure(fieldName);
+                        }
                     });
+                }
+
+                function setFieldLoading(fieldName) {
+                    var $select = $('input[name="' + fieldName + '"]').next('select');
+                    var loadingOption = new Option('Loading...', '__ndc3_loading__');
+                    loadingOption.setAttribute('data-ndc3-loading', 'true');
+
+                    $select.prop('disabled', true);
+                    $select.append(loadingOption)
+                        .val('__ndc3_loading__')
+                        .trigger('change.select2');
+                }
+
+                function restoreFieldAfterLoadFailure(fieldName) {
+                    var $select = $('input[name="' + fieldName + '"]').next('select');
+                    var currentValue = String($('input[name="' + fieldName + '_id"]').val() || '');
+
+                    $select.find('option[data-ndc3-loading="true"]').remove();
+                    $select.val(currentValue).trigger('change.select2');
+                    $select.prop('disabled', false);
                 }
 
                 function updateOptions(fieldName, options) {
@@ -300,6 +327,7 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
                     }
 
                     $select.trigger('change.select2');
+                    $select.prop('disabled', false);
 
                     if (currentValue !== '' && !selectedOption) {
                         $input.trigger('change');
