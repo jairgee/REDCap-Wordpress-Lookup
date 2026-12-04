@@ -1,32 +1,28 @@
 <?php
 
-namespace QHA\ndc3;
+namespace Jairgee\WordpressLookup;
 
 use \REDCap as REDCap;
 
 /**
- * Class ActionTagHelper
+ * Parses REDCap custom action tags and their JSON or text parameters.
  *
- * A class for helping to parse custom action tags
- * This is based on Andy Martin's ActionTagHelper but supports multiple action tags of the same
- * type per field.
+ * Based on Andy Martin's ActionTagHelper and extended to support multiple
+ * instances of the same action tag on a field.
  */
 class ActionTagHelper
 {
-    // Cache the search results to speed complex queries or queries with many hooks
+    /** @var array<int|string,mixed[]> Cache of parsed action-tag searches. */
     static $cache = array();
 
     /**
-     * This is a utility function to return action tags, fields, and parameters for specific action-tag scripts
+     * Returns matching action tags and parameters from REDCap field metadata.
      *
-     * @param null $tags        a single or array of action_tags that you are looking for
-     * @param null $fields      a single or array of fields that you want to look in
-     * @param null $instruments a single or array of instruments to look in
-     * @throws \Exception
-     * @return array            [ "tag1": [
-     *                              "field_name": [
-     *                                  any parameters next to tag (supports string, list, or json); if multiple identical
-     *                                  action tags are present in a field, they are all added to an array.
+     * @param string|string[]|null $tags Action-tag names to include.
+     * @param string|string[]|null $fields Field names to include.
+     * @param string|string[]|null $instruments Instrument names to include.
+     * @throws \Exception When REDCap metadata retrieval fails.
+     * @return array<string,array<string,string[]>> Matching tags grouped by tag and field.
      */
     static function getActionTags($tags = NULL, $fields = NULL, $instruments = NULL) {
 
@@ -96,9 +92,9 @@ class ActionTagHelper
      *
      * https://regex101.com/r/fL2rM8/5
      *
-     * @param $string           The string to be parsed for actiontags (in the format of <code>@FOO=BAR or @FOO={"param":"bar"}</code>
-     * @param null $tag_only    If you wish to select a single tag
-     * @return array|bool       returns the match array with the key equal to the tag and an array containing keys of 'params, params_json and params_text'
+     * @param string $string Field annotation text, for example @FOO=BAR or @FOO={"param":"bar"}.
+     * @param string|null $tag_only Optional action tag to isolate.
+     * @return array|false Parsed action-tag records, or false when none are found.
      */
     static function parseActionTags($string, $tag_only = null) {
         $re = "/(?(DEFINE)

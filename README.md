@@ -1,6 +1,6 @@
-# NDC3 External Module
+# Wordpress Lookup External Module
 
-The NDC3 REDCap External Module provides the `@WP` action tag. It replaces a tagged text field with a searchable picklist whose choices are read from a WordPress REST API endpoint.
+The Wordpress Lookup REDCap External Module provides the `@WP` action tag. It replaces a tagged text field with a searchable picklist whose choices are read from a WordPress REST API endpoint.
 
 ## Requirements
 
@@ -13,7 +13,7 @@ Check compatibility with your REDCap and PHP versions with your REDCap administr
 ## Installation
 
 1. Install the module using your REDCap administrator's External Modules process.
-2. Enable **NDC3** for the project.
+2. Enable **Wordpress Lookup** for the project.
 3. In the module's project settings, set **WordPress base URL for entity lookups** to the WordPress site's base URL, for example `https://wordpress.example.org`. Do not include a trailing slash.
 4. Add the `@WP` action tag to the annotation of a text field as described below.
 
@@ -86,7 +86,7 @@ For example, if the tagged field is `program`, add a companion field named `prog
 
 ## Development
 
-- `ndc3.php` contains the module and picklist implementation.
+- `WordpressLookup.php` contains the module and picklist implementation.
 - `classes/ActionTagHelper.php` parses REDCap field annotations and finds `@WP` tags.
 - `config.json` defines the module metadata and project settings.
 

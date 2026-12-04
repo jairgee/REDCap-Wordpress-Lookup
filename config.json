@@ -1,7 +1,12 @@
 {
-    "name": "ndc3",
-    "namespace": "QHA\\ndc3",
-    "description": "North Dakota Community Clinical Collaborative. Provides WordPress-backed picklists with the @WP action tag.",
+    "name": "Wordpress Lookup",
+    "namespace": "Jairgee\\WordpressLookup",
+    "description": "Provides WordPress-backed picklists with the @WP action tag.",
+    "compatibility": {
+        "redcap-version-min": "17.0.0",
+        "php-version-min": "8.0.0",
+        "php-version-max": "8.99.99"
+    },
     "framework-version": 17,
     "authors": [
         {

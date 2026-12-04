@@ -1,20 +1,29 @@
 <?php
 /**
- * @file
- * Provides ExternalModule class for NDC3 module.
+ * WordPress Lookup REDCap External Module.
+ *
+ * Replaces text fields annotated with @WP by searchable Select2 picklists.
+ * Option values are loaded from a WordPress REST endpoint and stored in companion
+ * <field_name>_id fields.
  */
 
-namespace QHA\ndc3;
+namespace Jairgee\WordpressLookup;
 
 use Form;
 use REDCap;
 
 include_once(__DIR__ . "/classes/ActionTagHelper.php");
-class ndc3 extends \ExternalModules\AbstractExternalModule
-{
 
+/**
+ * Implements the WordPress Lookup external module hooks and REST lookups.
+ */
+class WordpressLookup extends \ExternalModules\AbstractExternalModule
+{
+    /** @var bool Whether the current hook is running on a survey page. */
     protected $isSurvey=false;
+    /** @var array Raw @WP action-tag fields and parameters. */
     protected $taggedFields=array();
+    /** @var array|null Parameters for fields serialized to the browser. */
     protected $jsonFields=array();
     protected $Proj;
     protected $lang;
@@ -26,19 +35,25 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
 
     private $Tags = array('@WP');
 
+    /**
+     * Initializes module state when a data-entry form is rendered.
+     */
     function redcap_data_entry_form($project_id, $record, $instrument, $event_id, $group_id, $repeat_instance) {
         $this->initHook($record, $instrument, $event_id, $repeat_instance);
         $this->pageTop();
     }
 
+    /**
+     * Initializes module state when a survey page is rendered.
+     */
     function redcap_survey_page_top($project_id, $record, $instrument, $event_id, $group_id, $survey_hash, $response_id, $repeat_instance) {
         $this->initHook($record, $instrument, $event_id, $repeat_instance, true);
         $this->pageTop();
-	?>
-                <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
-	<?php
     }
 
+    /**
+     * Stores REDCap context globals for use by the module hooks.
+     */
     protected function initHook($record, $instrument, $event_id, $repeat_instance, $isSurvey=false) {
         global $Proj, $lang, $user_rights;
         $this->Proj = $Proj;
@@ -51,11 +66,17 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
         $this->isSurvey = $isSurvey;
     }
 
+    /**
+     * Finds tagged fields and inserts the browser implementation.
+     */
     protected function pageTop() {
         $this->getTaggedFields();
         $this->insertJS();
     }
 
+    /**
+     * Parses @WP annotations and loads static picklist options.
+     */
     protected function getTaggedFields() {
         $this->taggedFields = ActionTagHelper::getActionTags($this->Tags);
         foreach ($this->taggedFields as $tag => $tagData) {
@@ -73,6 +94,13 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
         }
     }
 
+    /**
+     * Handles refresh requests from Select2 controls.
+     *
+     * @param string $action AJAX action name.
+     * @param array $payload Field name and current REDCap form values.
+     * @return array Select2-compatible option objects.
+     */
     public function redcap_module_ajax($action, $payload, $project_id, $record, $instrument, $event_id, $repeat_instance, $survey_hash, $response_id, $survey_queue_hash, $page, $page_full, $user_id, $group_id) {
         if ($action !== 'get-options' || !isset($payload['field']) || !is_string($payload['field'])) {
             return [];
@@ -108,6 +136,14 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
         return $this->getPicklistOptions($params, true, $values);
     }
 
+    /**
+     * Converts WordPress records into sorted Select2 options.
+     *
+     * @param array $params Parsed @WP parameters.
+     * @param bool $ignoreCache Whether to bypass the project-level response cache.
+     * @param array $values Current REDCap field values for placeholders.
+     * @return array{id:string|int,text:string|int}[] Select2-compatible options.
+     */
     protected function getPicklistOptions(array $params, bool $ignoreCache = false, array $values = []): array {
         $options = [];
         foreach ($this->getWPOptions($params, $ignoreCache, $values) as $row) {
@@ -130,6 +166,9 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
         return $options;
     }
 
+    /**
+     * Checks whether an endpoint or parameters contain a supported placeholder.
+     */
     private function hasValuePlaceholders(array $params): bool {
         foreach (['endpoint', 'parameters'] as $key) {
             if (
@@ -145,8 +184,11 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
     }
 
     /**
-     * Recursively flatten a nested array using dot notation
-     * Example: meta_box.program_id => 5305
+     * Recursively flattens nested response objects using dot notation.
+     *
+     * @param array $array Response object or nested array.
+     * @param string $prefix Dot-separated path accumulated during recursion.
+     * @return array Flattened key/value pairs.
      */
     private function flattenArray($array, $prefix = '') {
         $result = [];
@@ -165,10 +207,11 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
     }
 
     /**
-     * Resolve a field name without requiring full path
-     * Example:
-     *   program_id → meta_box.program_id
-     *   title → title.rendered
+     * Resolves an exact or suffix-matching field name in a flattened response.
+     *
+     * @param array $flatRow Flattened WordPress response row.
+     * @param string $fieldName Configured value or label field.
+     * @return mixed|null Resolved scalar value, or null when not found.
      */
     private function resolveField($flatRow, $fieldName) {
         // Exact match first
@@ -186,6 +229,9 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
         return null;
     }
 
+    /**
+     * Serializes tagged fields and initializes Select2 controls in the browser.
+     */
     protected function insertJS() {
         
         if (defined('PAGE') && PAGE === 'ExternalModules/manager/ajax/list-hooks.php') {
@@ -199,9 +245,11 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
 
         <script type='text/javascript'>
             $(document).ready(function() {
+                // State and configuration passed from REDCap to the browser.
                 var taggedFields = <?php print json_encode($this->jsonFields); ?>;
                 var module = <?=$jsmoName?>;
                 var fieldNames = Object.keys(taggedFields);
+                // Prevent stale AJAX responses from overwriting a newer lookup.
                 var requestVersions = {};
 
                 fieldNames.forEach(fieldName => {
@@ -282,12 +330,12 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
 
                 function setFieldLoading(fieldName) {
                     var $select = $('input[name="' + fieldName + '"]').next('select');
-                    var loadingOption = new Option('Loading...', '__ndc3_loading__');
-                    loadingOption.setAttribute('data-ndc3-loading', 'true');
+                    var loadingOption = new Option('Loading...', '__wordpress_lookup_loading__');
+                    loadingOption.setAttribute('data-wordpress-lookup-loading', 'true');
 
                     $select.prop('disabled', true);
                     $select.append(loadingOption)
-                        .val('__ndc3_loading__')
+                        .val('__wordpress_lookup_loading__')
                         .trigger('change.select2');
                 }
 
@@ -295,7 +343,7 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
                     var $select = $('input[name="' + fieldName + '"]').next('select');
                     var currentValue = String($('input[name="' + fieldName + '_id"]').val() || '');
 
-                    $select.find('option[data-ndc3-loading="true"]').remove();
+                    $select.find('option[data-wordpress-lookup-loading="true"]').remove();
                     $select.val(currentValue).trigger('change.select2');
                     $select.prop('disabled', false);
                 }
@@ -337,6 +385,7 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
                 }
             });
 
+        // Rebuild one Select2 control and synchronize it with its REDCap fields.
         function createSelectBox(fieldname, options, onChange) {
             const inputBox = $('input[name=' + fieldname + ']');
             inputBox.hide();
@@ -391,6 +440,17 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
         <?php
     }
 
+    /**
+     * Retrieves records from WordPress and validates the HTTP/JSON response.
+     *
+     * Results may be reused from a project setting cache for 15 minutes.
+     * Placeholder-based lookups and explicit refreshes bypass the cache.
+     *
+     * @param array $params Parsed @WP parameters.
+     * @param bool $ignoreCache Whether to bypass cached results.
+     * @param array $values Current REDCap field values.
+     * @return array WordPress response records.
+     */
     protected function getWPOptions(array $params, bool $ignoreCache = false, array $values = []): array {
 
         $cacheKey = 'wp_cache_' . md5(json_encode($params));
@@ -416,7 +476,7 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
 
         if (isset($params['endpoint'])) {
             if (!is_string($params['endpoint'])) {
-                error_log('NDC3 WordPress lookup error: endpoint must be a path on the configured WordPress site.');
+                error_log('Wordpress Lookup error: endpoint must be a path on the configured WordPress site.');
                 return [];
             }
 
@@ -430,7 +490,7 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
                 isset($endpoint_parts['host']) ||
                 str_starts_with($endpoint, '//')
             ) {
-                error_log('NDC3 WordPress lookup error: endpoint must be a path on the configured WordPress site.');
+                error_log('Wordpress Lookup error: endpoint must be a path on the configured WordPress site.');
                 return [];
             }
 
@@ -440,7 +500,7 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
                 . '?_fields=' . $params['value'] . ',' . $params['label']
                 . '&per_page=100';
         } else {
-            error_log('NDC3 WordPress lookup error: specify endpoint, or entity, value, and label.');
+            error_log('Wordpress Lookup error: specify endpoint, or entity, value, and label.');
             return [];
         }
 
@@ -484,24 +544,24 @@ class ndc3 extends \ExternalModules\AbstractExternalModule
         curl_close($ch);
 
         if ($response === false) {
-            error_log('NDC3 WordPress lookup cURL error: ' . $curl_error);
+            error_log('Wordpress Lookup cURL error: ' . $curl_error);
             return [];
         }
 
         if ($http_code < 200 || $http_code >= 300) {
-            error_log('NDC3 WordPress lookup returned HTTP status ' . $http_code . '.');
+            error_log('Wordpress Lookup returned HTTP status ' . $http_code . '.');
             return [];
         }
 
         $data = json_decode($response, true);
         if (json_last_error() !== JSON_ERROR_NONE || !is_array($data)) {
-            error_log('NDC3 WordPress lookup returned invalid JSON: ' . json_last_error_msg());
+            error_log('Wordpress Lookup returned invalid JSON: ' . json_last_error_msg());
             return [];
         }
 
         foreach ($data as $row) {
             if (!is_array($row)) {
-                error_log('NDC3 WordPress lookup must return a JSON array of objects.');
+                error_log('Wordpress Lookup must return a JSON array of objects.');
                 return [];
             }
         }
