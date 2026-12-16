@@ -60,6 +60,7 @@ In this example, the endpoint receives the current REDCap value of the `program_
 | `parameters` | No | Additional query-string text appended to the request URL, for example `"parameters":"&status=publish"`. `[field_name]` is replaced with that REDCap field's current value. The legacy `{field_name}` form uses the companion `{field_name}_id` value for tagged fields when present. |
 
 The resource must return an array of objects. The module resolves exact property paths first, then allows a property name to match the end of a nested path (for example, `program_id` can match `meta_box.program_id`). Labels are sorted alphabetically, without regard to case.
+If a lookup returns exactly one option, the module selects it automatically. A current selection is kept when it is still available.
 
 ### Store the selected value
 

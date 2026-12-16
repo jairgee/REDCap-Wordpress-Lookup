@@ -257,6 +257,12 @@ class WordpressLookup extends \ExternalModules\AbstractExternalModule
                 });
 
                 fieldNames.forEach(fieldName => {
+                    if (!hasValuePlaceholders(taggedFields[fieldName])) {
+                        updateOptions(fieldName, taggedFields[fieldName]['options'], false);
+                    }
+                });
+
+                fieldNames.forEach(fieldName => {
                     if (hasValuePlaceholders(taggedFields[fieldName])) {
                         refreshField(fieldName, getFormValues());
                     }
@@ -348,7 +354,7 @@ class WordpressLookup extends \ExternalModules\AbstractExternalModule
                     $select.prop('disabled', false);
                 }
 
-                function updateOptions(fieldName, options) {
+                function updateOptions(fieldName, options, refreshDependents = true) {
                     var $select = $('input[name="' + fieldName + '"]').next('select');
                     var $input = $('input[name="' + fieldName + '"]');
                     var $inputId = $('input[name="' + fieldName + '_id"]');
@@ -356,31 +362,39 @@ class WordpressLookup extends \ExternalModules\AbstractExternalModule
                     var selectedOption = options.find(function(option) {
                         return String(option.id) === currentValue;
                     });
+                    if (!selectedOption && options.length === 1) {
+                        selectedOption = options[0];
+                    }
 
                     $select.empty().append(new Option('', ''));
                     options.forEach(function(option) {
                         $select.append(new Option(String(option.text), String(option.id)));
                     });
 
+                    var selectionChanged = false;
                     if (selectedOption) {
                         $select.val(String(selectedOption.id));
                         $input.val(selectedOption.text);
                         $inputId.val(selectedOption.id);
+                        selectionChanged = String(selectedOption.id) !== currentValue;
                     } else {
                         $select.val('');
                         if (currentValue !== '') {
                             $input.val('');
                             $inputId.val('');
+                            selectionChanged = true;
                         }
                     }
 
                     $select.trigger('change.select2');
                     $select.prop('disabled', false);
 
-                    if (currentValue !== '' && !selectedOption) {
+                    if (selectionChanged) {
                         $input.trigger('change');
                         $inputId.trigger('change');
-                        refreshOtherFields(fieldName);
+                        if (refreshDependents) {
+                            refreshOtherFields(fieldName);
+                        }
                     }
                 }
             });
